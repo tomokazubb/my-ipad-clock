@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <!-- iOS / iPadOS: Home Screen (standalone) -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Clock" />
+    <meta name="theme-color" content="#000000" />
+
+    <title>業務管理デジタル時計</title>
+
+    <style>
+      :root {
+        --bg: #000000;
+        --fg: #eaf7ff;
+        --neon: #38bdf8;
+        --muted: rgba(234, 247, 255, 0.76);
+        --panel: rgba(10, 10, 12, 0.92);
+        --border: rgba(56, 189, 248, 0.34);
+        --shadow: rgba(56, 189, 248, 0.22);
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN",
+          "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+      }
+
+      body {
+        overflow: hidden;
+      }
+
+      .app {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+          calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+      }
+
+      .clock-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        user-select: none;
+        cursor: pointer;
+      }
+
+      .time {
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        line-height: 1;
+        text-align: center;
+        color: var(--fg);
+        text-shadow: 0 0 18px var(--shadow), 0 0 40px rgba(56, 189, 248, 0.12);
+        font-size: clamp(56px, 12vw, 170px);
+      }
+
+      .sub {
+        font-size: clamp(14px, 2.6vw, 18px);
+        color: var(--muted);
+      }
+
+      .corner {
+        position: fixed;
+        z-index: 2;
+        font-size: 14px;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+      }
+
+      .corner.top-left {
+        top: calc(10px + var(--safe-top));
+        left: calc(12px + var(--safe-left));
+      }
+
+      .corner.top-right {
+        top: calc(10px + var(--safe-top));
+        right: calc(12px + var(--safe-right));
+        text-align: right;
+      }
+
+      .gear {
+        position: fixed;
+        right: calc(12px + var(--safe-right));
+        bottom: calc(12px + var(--safe-bottom));
+        z-index: 3;
+        width: 44px;
+        height: 44px;
+        border-radius: 999px;
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        background: rgba(10, 10, 12, 0.55);
+        color: var(--fg);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3) inset, 0 10px 30px rgba(0, 0, 0, 0.5);
+        cursor: pointer;
+      }
+
+      .gear:active {
+        transform: translateY(1px);
+      }
+
+      .start-gate {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: calc(24px + var(--safe-top)) calc(20px + var(--safe-right))
+          calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left));
+        background: radial-gradient(800px 500px at 50% 40%, rgba(56, 189, 248, 0.16), transparent 60%),
+          rgba(0, 0, 0, 0.94);
+      }
+
+      .start-card {
+        width: min(720px, 100%);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 18px;
+        background: rgba(10, 10, 12, 0.86);
+        padding: 22px 18px;
+        box-shadow: 0 0 30px rgba(56, 189, 248, 0.12);
+      }
+
+      .start-title {
+        margin: 0 0 8px 0;
+        font-size: 18px;
+        color: var(--fg);
+      }
+
+      .start-desc {
+        margin: 0 0 16px 0;
+        color: var(--muted);
+        line-height: 1.6;
+        font-size: 14px;
+      }
+
+      .start-btn {
+        width: 100%;
+        border: 1px solid rgba(56, 189, 248, 0.55);
+        border-radius: 14px;
+        padding: 16px 14px;
+        font-size: 18px;
+        font-weight: 800;
+        color: #001018;
+        background: linear-gradient(180deg, rgba(56, 189, 248, 1), rgba(34, 211, 238, 0.85));
+        cursor: pointer;
+      }
+
+      .start-btn:active {
+        transform: translateY(1px);
+      }
+
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: calc(20px + var(--safe-top)) calc(16px + var(--safe-right))
+          calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left));
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+      }
+
+      .panel {
+        width: min(920px, 100%);
+        max-height: min(740px, 92vh);
+        overflow: auto;
+        border-radius: 18px;
+        border: 1px solid rgba(56, 189, 248, 0.34);
+        background: var(--panel);
+        box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 30px rgba(56, 189, 248, 0.08);
+        padding: 16px 14px 14px 14px;
+      }
+
+      .panel header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+        margin-bottom: 12px;
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 16px;
+        color: var(--fg);
+        letter-spacing: 0.02em;
+      }
+
+      .close-btn {
+        border: 1px solid rgba(233, 247, 255, 0.18);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--fg);
+        padding: 10px 12px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 800;
+      }
+
+      .section {
+        border: 1px solid rgba(56, 189, 248, 0.18);
+        border-radius: 16px;
+        padding: 12px;
+        background: rgba(0, 0, 0, 0.22);
+      }
+
+      .section h3 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        color: var(--fg);
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      label {
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      select {
+        background: rgba(0, 0, 0, 0.35);
+        color: var(--fg);
+        border: 1px solid rgba(56, 189, 248, 0.24);
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 16px;
+        min-width: 180px;
+      }
+
+      .note {
+        margin: 8px 0 0 0;
+        font-size: 12px;
+        color: rgba(233, 247, 255, 0.65);
+        line-height: 1.5;
+      }
+
+      .hours-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      @media (max-width: 740px) {
+        .hours-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+
+      .hour {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid rgba(56, 189, 248, 0.16);
+        background: rgba(0, 0, 0, 0.26);
+        padding: 10px 10px;
+        border-radius: 12px;
+      }
+
+      .hour input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--neon);
+      }
+
+      .hour .label {
+        font-variant-numeric: tabular-nums;
+        color: var(--fg);
+        font-size: 13px;
+      }
+
+      .btn-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+
+      .small-btn {
+        border: 1px solid rgba(56, 189, 248, 0.22);
+        background: rgba(0, 0, 0, 0.24);
+        color: var(--fg);
+        padding: 10px 12px;
+        border-radius: 12px;
+        cursor: pointer;
+        font-weight: 700;
+      }
+
+      .small-btn:active {
+        transform: translateY(1px);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="corner top-left" id="remaining">あと--時間</div>
+      <div class="corner top-right" id="status">音声: 未開始</div>
+
+      <div class="clock-wrap" id="clockTap" role="button" aria-label="設定を開く">
+        <div class="time" id="time">--:--:--</div>
+        <div class="sub" id="date">----</div>
+      </div>
+
+      <button class="gear" id="gear" aria-label="設定">
+        <span aria-hidden="true" style="font-size: 20px">⚙︎</span>
+        <span class="sr-only">設定</span>
+      </button>
+    </div>
+
+    <!-- iOS audio unlock gate -->
+    <div class="start-gate" id="startGate" role="dialog" aria-modal="true">
+      <div class="start-card">
+        <h2 class="start-title">アプリを開始する（音声を有効にする）</h2>
+        <p class="start-desc">
+          iPad/iPhoneでは、音声読み上げは<strong>最初のタップ操作</strong>がないと動きません。下のボタンをタップすると、時計と音声通知を有効化します。
+        </p>
+        <button class="start-btn" id="startBtn">開始</button>
+        <p class="note" style="margin-top: 12px">
+          ※ 端末のサイレントスイッチ/消音モードや音量設定により、聞こえ方が変わります。
+        </p>
+      </div>
+    </div>
+
+    <!-- settings overlay -->
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="panel">
+        <header>
+          <h2 class="panel-title">設定</h2>
+          <button class="close-btn" id="closeOverlay">閉じる</button>
+        </header>
+
+        <div class="section">
+          <h3>作業終了時間</h3>
+          <div class="row">
+            <label for="endHourSelect">00:00〜23:00 から選択</label>
+            <select id="endHourSelect"></select>
+          </div>
+          <p class="note">
+            「あと●時間」は、現在時刻から次の終了時刻（同日または翌日）までの時間を切り上げで表示します。
+          </p>
+        </div>
+
+        <div class="section" style="margin-top: 12px">
+          <h3>音声設定（毎時00分）</h3>
+          <p class="note" style="margin: 0 0 10px 0">
+            毎時00分ちょうどに、チェックがONの時間帯のみ 3言語（日本語→ベトナム語→インドネシア語）で読み上げます。
+          </p>
+          <div class="hours-grid" id="hoursGrid"></div>
+          <div class="btn-row">
+            <button class="small-btn" id="enableAll">全てON</button>
+            <button class="small-btn" id="disableAll">全てOFF</button>
+          </div>
+        </div>
+
+        <div class="section" style="margin-top: 12px">
+          <h3>確認</h3>
+          <div class="btn-row">
+            <button class="small-btn" id="testSpeak">今すぐテスト読み上げ</button>
+          </div>
+          <p class="note">
+            iOSの仕様上、音声は必ず「開始」ボタンで有効化してから使用してください。ホーム画面に追加（PWA）での利用を推奨します。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+
+      const STORAGE_KEY = "ipadClockSettings.v1";
+
+      function pad2(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function clampInt(n, min, max) {
+        const x = Number.parseInt(String(n), 10);
+        if (Number.isNaN(x)) return min;
+        return Math.min(max, Math.max(min, x));
+      }
+
+      function loadSettings() {
+        const defaults = {
+          endHour: 18,
+          speechEnabledByHour: Array.from({ length: 24 }, () => true),
+          started: false,
+        };
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return defaults;
+          const parsed = JSON.parse(raw);
+          const endHour = clampInt(parsed.endHour ?? defaults.endHour, 0, 23);
+          let speechEnabledByHour = defaults.speechEnabledByHour;
+          if (Array.isArray(parsed.speechEnabledByHour) && parsed.speechEnabledByHour.length === 24) {
+            speechEnabledByHour = parsed.speechEnabledByHour.map((v) => Boolean(v));
+          }
+          const started = Boolean(parsed.started);
+          return { endHour, speechEnabledByHour, started };
+        } catch {
+          return defaults;
+        }
+      }
+
+      function saveSettings() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      }
+
+      function computeRemainingHours(now, endHour) {
+        const target = new Date(now);
+        target.setSeconds(0, 0);
+        target.setMinutes(0);
+        target.setHours(endHour);
+
+        // If end time already passed (or is now), treat as next day.
+        if (target.getTime() <= now.getTime()) {
+          target.setDate(target.getDate() + 1);
+        }
+        const ms = target.getTime() - now.getTime();
+        const hoursFloat = ms / (60 * 60 * 1000);
+        // Display "あと●時間" as ceiling to avoid "あと0時間" right before end.
+        return Math.max(0, Math.ceil(hoursFloat));
+      }
+
+      async function getVoicesReady(timeoutMs = 2500) {
+        if (!("speechSynthesis" in window)) return [];
+        const start = Date.now();
+        return await new Promise((resolve) => {
+          const tryGet = () => {
+            const v = window.speechSynthesis.getVoices();
+            if (v && v.length) return resolve(v);
+            if (Date.now() - start > timeoutMs) return resolve(v || []);
+            setTimeout(tryGet, 120);
+          };
+          tryGet();
+        });
+      }
+
+      function pickVoice(voices, lang) {
+        const norm = (s) => String(s || "").toLowerCase();
+        const want = norm(lang);
+        const exact = voices.find((v) => norm(v.lang) === want);
+        if (exact) return exact;
+        const base = want.split("-")[0];
+        const partial = voices.find((v) => norm(v.lang).startsWith(base));
+        return partial || null;
+      }
+
+      function speakOne(text, lang, voices) {
+        return new Promise((resolve, reject) => {
+          if (!("speechSynthesis" in window)) return reject(new Error("speechSynthesis unavailable"));
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = lang;
+          const v = pickVoice(voices, lang);
+          if (v) u.voice = v;
+          u.rate = 1.0;
+          u.pitch = 1.0;
+          u.volume = 1.0;
+          u.onend = () => resolve();
+          u.onerror = (e) => reject(e);
+          window.speechSynthesis.speak(u);
+        });
+      }
+
+      async function speakHourly(now) {
+        if (!settings.started) return;
+        if (!("speechSynthesis" in window)) return;
+
+        const hour = now.getHours();
+        if (!settings.speechEnabledByHour[hour]) return;
+
+        const remaining = computeRemainingHours(now, settings.endHour);
+        const h = pad2(hour);
+        const voices = await getVoicesReady();
+
+        // Japanese
+        await speakOne(`今${h}時です。作業終了まであと${remaining}時間です。`, "ja-JP", voices).catch(() => {});
+        // Vietnamese (simple, clear phrasing)
+        await speakOne(
+          `Bây giờ là ${hour} giờ. Còn ${remaining} giờ nữa là đến giờ kết thúc công việc.`,
+          "vi-VN",
+          voices
+        ).catch(() => {});
+        // Indonesian
+        await speakOne(
+          `Sekarang pukul ${hour}. Sisa waktu sampai selesai kerja adalah ${remaining} jam.`,
+          "id-ID",
+          voices
+        ).catch(() => {});
+      }
+
+      function fmtDate(now) {
+        const y = now.getFullYear();
+        const m = pad2(now.getMonth() + 1);
+        const d = pad2(now.getDate());
+        const wd = ["日", "月", "火", "水", "木", "金", "土"][now.getDay()];
+        return `${y}-${m}-${d} (${wd})`;
+      }
+
+      function renderClock(now) {
+        timeEl.textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+        dateEl.textContent = fmtDate(now);
+        remainingEl.textContent = `あと${computeRemainingHours(now, settings.endHour)}時間`;
+      }
+
+      function openOverlay() {
+        overlayEl.style.display = "flex";
+      }
+
+      function closeOverlay() {
+        overlayEl.style.display = "none";
+      }
+
+      function renderEndHourSelect() {
+        endHourSelect.innerHTML = "";
+        for (let h = 0; h < 24; h++) {
+          const opt = document.createElement("option");
+          opt.value = String(h);
+          opt.textContent = `${pad2(h)}:00`;
+          if (h === settings.endHour) opt.selected = true;
+          endHourSelect.appendChild(opt);
+        }
+      }
+
+      function renderHoursGrid() {
+        hoursGrid.innerHTML = "";
+        for (let h = 0; h < 24; h++) {
+          const wrap = document.createElement("label");
+          wrap.className = "hour";
+
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = Boolean(settings.speechEnabledByHour[h]);
+          cb.addEventListener("change", () => {
+            settings.speechEnabledByHour[h] = cb.checked;
+            saveSettings();
+          });
+
+          const span = document.createElement("span");
+          span.className = "label";
+          span.textContent = `${pad2(h)}時`;
+
+          wrap.appendChild(cb);
+          wrap.appendChild(span);
+          hoursGrid.appendChild(wrap);
+        }
+      }
+
+      function setStatus() {
+        const supported = "speechSynthesis" in window;
+        statusEl.textContent = supported
+          ? settings.started
+            ? "音声: 有効"
+            : "音声: 未開始"
+          : "音声: 非対応";
+      }
+
+      async function unlockSpeech() {
+        if (!("speechSynthesis" in window)) return;
+        // Cancel anything queued.
+        window.speechSynthesis.cancel();
+        // Prime voices loading in iOS.
+        await getVoicesReady().catch(() => {});
+        // Speak a very short utterance to satisfy gesture requirement.
+        const voices = await getVoicesReady().catch(() => []);
+        await speakOne("開始します。", "ja-JP", voices).catch(() => {});
+      }
+
+      function scheduleTick() {
+        if (clockTimer) clearTimeout(clockTimer);
+        const now = new Date();
+        renderClock(now);
+
+        // fire hourly speech at exactly :00:00
+        if (settings.started && now.getMinutes() === 0 && now.getSeconds() === 0) {
+          const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+          if (lastSpokenKey !== key) {
+            lastSpokenKey = key;
+            speakHourly(now);
+          }
+        }
+
+        const delay = 1000 - (Date.now() % 1000) + 5; // align to next second
+        clockTimer = setTimeout(scheduleTick, delay);
+      }
+
+      const settings = loadSettings();
+
+      const timeEl = document.getElementById("time");
+      const dateEl = document.getElementById("date");
+      const remainingEl = document.getElementById("remaining");
+      const statusEl = document.getElementById("status");
+
+      const startGateEl = document.getElementById("startGate");
+      const startBtnEl = document.getElementById("startBtn");
+
+      const overlayEl = document.getElementById("overlay");
+      const closeOverlayEl = document.getElementById("closeOverlay");
+      const endHourSelect = document.getElementById("endHourSelect");
+      const hoursGrid = document.getElementById("hoursGrid");
+      const enableAllBtn = document.getElementById("enableAll");
+      const disableAllBtn = document.getElementById("disableAll");
+      const testSpeakBtn = document.getElementById("testSpeak");
+
+      const gearEl = document.getElementById("gear");
+      const clockTapEl = document.getElementById("clockTap");
+
+      let clockTimer = null;
+      let lastSpokenKey = null;
+
+      // Init UI
+      renderEndHourSelect();
+      renderHoursGrid();
+      setStatus();
+
+      // Overlay interactions
+      gearEl.addEventListener("click", openOverlay);
+      clockTapEl.addEventListener("click", openOverlay);
+      closeOverlayEl.addEventListener("click", closeOverlay);
+      overlayEl.addEventListener("click", (e) => {
+        if (e.target === overlayEl) closeOverlay();
+      });
+
+      endHourSelect.addEventListener("change", () => {
+        settings.endHour = clampInt(endHourSelect.value, 0, 23);
+        saveSettings();
+        // immediate UI refresh
+        renderClock(new Date());
+      });
+
+      enableAllBtn.addEventListener("click", () => {
+        settings.speechEnabledByHour = Array.from({ length: 24 }, () => true);
+        saveSettings();
+        renderHoursGrid();
+      });
+
+      disableAllBtn.addEventListener("click", () => {
+        settings.speechEnabledByHour = Array.from({ length: 24 }, () => false);
+        saveSettings();
+        renderHoursGrid();
+      });
+
+      testSpeakBtn.addEventListener("click", async () => {
+        settings.started = true;
+        saveSettings();
+        setStatus();
+        const now = new Date();
+        await speakHourly(now);
+      });
+
+      // iOS: require user gesture to enable speech
+      function showStartGateIfNeeded() {
+        if (!("speechSynthesis" in window)) {
+          settings.started = false;
+          saveSettings();
+          startGateEl.style.display = "none";
+          setStatus();
+          return;
+        }
+        if (!settings.started) {
+          startGateEl.style.display = "flex";
+        } else {
+          startGateEl.style.display = "none";
+        }
+        setStatus();
+      }
+
+      startBtnEl.addEventListener("click", async () => {
+        settings.started = true;
+        saveSettings();
+        showStartGateIfNeeded();
+        await unlockSpeech();
+        setStatus();
+      });
+
+      // Keep running clock regardless; gate just controls speech.
+      showStartGateIfNeeded();
+      scheduleTick();
+
+      // Voice list can become available after user gesture; update status once loaded.
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.onvoiceschanged = () => {
+          setStatus();
+        };
+      }
+    </script>
+  </body>
+</html>
