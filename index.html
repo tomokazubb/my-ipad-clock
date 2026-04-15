@@ -124,7 +124,7 @@
       .start-gate {
         position: fixed;
         inset: 0;
-        z-index: 10;
+        z-index: 9999;
         display: none;
         align-items: center;
         justify-content: center;
@@ -160,16 +160,27 @@
         width: 100%;
         border: 1px solid rgba(56, 189, 248, 0.55);
         border-radius: 14px;
-        padding: 16px 14px;
-        font-size: 18px;
+        padding: 22px 16px;
+        font-size: clamp(20px, 4.2vw, 26px);
         font-weight: 800;
         color: #001018;
         background: linear-gradient(180deg, rgba(56, 189, 248, 1), rgba(34, 211, 238, 0.85));
         cursor: pointer;
       }
 
+      .start-btn:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
+
       .start-btn:active {
         transform: translateY(1px);
+      }
+
+      body.gate-active .app,
+      body.gate-active .gear {
+        pointer-events: none;
+        user-select: none;
       }
 
       .overlay {
@@ -358,7 +369,7 @@
         <p class="start-desc">
           iPad/iPhoneでは、音声読み上げは<strong>最初のタップ操作</strong>がないと動きません。下のボタンをタップすると、時計と音声通知を有効化します。
         </p>
-        <button class="start-btn" id="startBtn">開始</button>
+        <button class="start-btn" id="startBtn" type="button">アプリを開始する</button>
         <p class="note" style="margin-top: 12px">
           ※ 端末のサイレントスイッチ/消音モードや音量設定により、聞こえ方が変わります。
         </p>
@@ -402,7 +413,7 @@
             <button class="small-btn" id="testSpeak">今すぐテスト読み上げ</button>
           </div>
           <p class="note">
-            iOSの仕様上、音声は必ず「開始」ボタンで有効化してから使用してください。ホーム画面に追加（PWA）での利用を推奨します。
+            iOSの仕様上、音声は必ず「アプリを開始する」で有効化してから使用してください。ホーム画面に追加（PWA）での利用を推奨します。
           </p>
         </div>
       </div>
@@ -427,7 +438,6 @@
         const defaults = {
           endHour: 18,
           speechEnabledByHour: Array.from({ length: 24 }, () => true),
-          started: false,
         };
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -438,8 +448,7 @@
           if (Array.isArray(parsed.speechEnabledByHour) && parsed.speechEnabledByHour.length === 24) {
             speechEnabledByHour = parsed.speechEnabledByHour.map((v) => Boolean(v));
           }
-          const started = Boolean(parsed.started);
-          return { endHour, speechEnabledByHour, started };
+          return { endHour, speechEnabledByHour };
         } catch {
           return defaults;
         }
@@ -506,7 +515,7 @@
       }
 
       async function speakHourly(now) {
-        if (!settings.started) return;
+        if (!speechSessionReady) return;
         if (!("speechSynthesis" in window)) return;
 
         const hour = now.getHours();
@@ -592,7 +601,7 @@
       function setStatus() {
         const supported = "speechSynthesis" in window;
         statusEl.textContent = supported
-          ? settings.started
+          ? speechSessionReady
             ? "音声: 有効"
             : "音声: 未開始"
           : "音声: 非対応";
@@ -615,7 +624,7 @@
         renderClock(now);
 
         // fire hourly speech at exactly :00:00
-        if (settings.started && now.getMinutes() === 0 && now.getSeconds() === 0) {
+        if (speechSessionReady && now.getMinutes() === 0 && now.getSeconds() === 0) {
           const key = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
           if (lastSpokenKey !== key) {
             lastSpokenKey = key;
@@ -650,6 +659,8 @@
 
       let clockTimer = null;
       let lastSpokenKey = null;
+      /** このページ読み込み後に「アプリを開始する」で音声が有効化されたか（localStorage とは独立） */
+      let speechSessionReady = false;
 
       // Init UI
       renderEndHourSelect();
@@ -684,40 +695,44 @@
       });
 
       testSpeakBtn.addEventListener("click", async () => {
-        settings.started = true;
-        saveSettings();
-        setStatus();
+        if (!speechSessionReady) return;
         const now = new Date();
         await speakHourly(now);
       });
 
-      // iOS: require user gesture to enable speech
-      function showStartGateIfNeeded() {
+      // iOS: 毎回の読み込みでユーザ操作による音声解除が必要（保存値はゲート表示に使わない）
+      function updateStartGate() {
         if (!("speechSynthesis" in window)) {
-          settings.started = false;
-          saveSettings();
+          document.body.classList.remove("gate-active");
           startGateEl.style.display = "none";
           setStatus();
           return;
         }
-        if (!settings.started) {
+        if (!speechSessionReady) {
+          document.body.classList.add("gate-active");
           startGateEl.style.display = "flex";
         } else {
+          document.body.classList.remove("gate-active");
           startGateEl.style.display = "none";
         }
         setStatus();
       }
 
       startBtnEl.addEventListener("click", async () => {
-        settings.started = true;
-        saveSettings();
-        showStartGateIfNeeded();
-        await unlockSpeech();
-        setStatus();
+        if (!("speechSynthesis" in window)) return;
+        startBtnEl.disabled = true;
+        try {
+          await unlockSpeech();
+          speechSessionReady = true;
+          updateStartGate();
+          setStatus();
+        } finally {
+          startBtnEl.disabled = false;
+        }
       });
 
       // Keep running clock regardless; gate just controls speech.
-      showStartGateIfNeeded();
+      updateStartGate();
       scheduleTick();
 
       // Voice list can become available after user gesture; update status once loaded.
