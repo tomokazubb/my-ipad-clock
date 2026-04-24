@@ -501,6 +501,7 @@
       function speakOne(text, lang, voices) {
         return new Promise((resolve, reject) => {
           if (!("speechSynthesis" in window)) return reject(new Error("speechSynthesis unavailable"));
+          console.log("[speech] queue utterance", { lang, text });
           const u = new SpeechSynthesisUtterance(text);
           u.lang = lang;
           const v = pickVoice(voices, lang);
@@ -508,8 +509,17 @@
           u.rate = 1.0;
           u.pitch = 1.0;
           u.volume = 1.0;
-          u.onend = () => resolve();
-          u.onerror = (e) => reject(e);
+          u.onstart = () => {
+            console.log("[speech] started", { lang, text });
+          };
+          u.onend = () => {
+            console.log("[speech] ended", { lang, text });
+            resolve();
+          };
+          u.onerror = (e) => {
+            console.error("[speech] error", { lang, text, error: e });
+            reject(e);
+          };
           window.speechSynthesis.speak(u);
         });
       }
@@ -695,9 +705,25 @@
       });
 
       testSpeakBtn.addEventListener("click", async () => {
-        if (!speechSessionReady) return;
+        console.log("[testSpeak] button clicked", {
+          speechSessionReady,
+          hasSpeechSynthesis: "speechSynthesis" in window,
+        });
+        if (!speechSessionReady) {
+          console.warn("[testSpeak] skipped: speech session is not ready");
+          return;
+        }
+        if (!("speechSynthesis" in window)) {
+          console.warn("[testSpeak] skipped: speechSynthesis is unavailable");
+          return;
+        }
+        // 前の発話がキューに残っていた場合でも、テスト時は必ず新規再生を優先する。
+        window.speechSynthesis.cancel();
+        console.log("[testSpeak] canceled previous speech queue");
         const now = new Date();
+        console.log("[testSpeak] start hourly speech test", { now: now.toISOString() });
         await speakHourly(now);
+        console.log("[testSpeak] finished hourly speech test");
       });
 
       // iOS: 毎回の読み込みでユーザ操作による音声解除が必要（保存値はゲート表示に使わない）
